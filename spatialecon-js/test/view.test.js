@@ -14,6 +14,9 @@
 import { World } from '../src/world.js';
 import { planeView } from '../src/view/plane.js';
 import { lineView } from '../src/view/line.js';
+import { distributionView } from '../src/view/distribution.js';
+import { coreModelView } from '../src/view/coremodel.js';
+import { DEFAULTS } from '../src/coremodel.js';
 import { timeSeriesView } from '../src/view/timeseries.js';
 import { clippedPolyline, stripsView } from '../src/view/strips.js';
 import { correlateView } from '../src/view/correlate.js';
@@ -279,6 +282,82 @@ test('every line-view coordinate is finite', () => {
       assertTrue(`${c.op} received a non-finite argument: ${a}`, Number.isFinite(a));
     }
   }
+});
+
+/**
+ * A stand-in world for the line view, which reads only the day, the line's width and the
+ * Firms. @param {number} day @param {any[]} [firms]
+ */
+const lineWorld = (day, firms = []) => /** @type {any} */ ({ day, space: { width: 1 }, firms });
+/** A profile of the given bar heights, spread along the line. @param {number[]} values */
+const barsOf = (values) => ({ positions: values.map((_, i) => (i + 0.5) / values.length), values, label: 'bars' });
+/** The heights of the bars in what was drawn, in order. @param {{op: string, args: number[], style?: string}[]} calls */
+const barHeights = (calls) => calls
+  .filter((c) => c.op === 'fillRect' && c.style?.startsWith('rgb('))
+  .map((c) => c.args[3]);
+
+test('the scale only grows, and reset starts it again', () => {
+  // D1c's complaint: refitted to the tallest bar every frame, a falling profile was redrawn
+  // at full height, and the change was hidden by the axis moving under it.
+  const fake = fakeCanvas();
+  let now = [1];
+  const view = lineView(fake.canvas, { above: () => barsOf(now), below: () => barsOf([0]), showFirmSpread: false });
+  const draw = (/** @type {number} */ day, /** @type {number[]} */ values) => {
+    now = values; fake.clear(); view.draw(lineWorld(day)); return barHeights(fake.calls)[0];
+  };
+  const full = draw(1, [1]);
+  assertTrue(`half the value, half the height: ${draw(2, [0.5])} of ${full}`,
+    Math.abs(draw(2, [0.5]) - full / 2) < 1e-6);
+  assertTrue('a taller bar grows the scale', Math.abs(draw(3, [2]) - full) < 1e-6);
+  assertTrue('and it stays grown', Math.abs(draw(4, [1]) - full / 2) < 1e-6);
+  view.reset();
+  assertTrue('until reset', Math.abs(draw(1, [0.5]) - full) < 1e-6);
+});
+
+test('with hold, a short spike is clipped and marked instead of growing the scale', () => {
+  // E7: single days in its opening put one Person's utility hundreds of times above where it
+  // settles. A bar must keep its height for `hold` days before the scale follows it.
+  const fake = fakeCanvas();
+  let now = [1];
+  const view = lineView(fake.canvas, {
+    above: () => barsOf(now), below: () => barsOf([0]), showFirmSpread: false, hold: 3,
+  });
+  const draw = (/** @type {number} */ day, /** @type {number[]} */ values) => {
+    now = values; fake.clear(); view.draw(lineWorld(day));
+    const marked = fake.calls.some((c) => c.op === 'fill' && c.style === '#000');
+    return { height: barHeights(fake.calls)[0], marked };
+  };
+
+  // Before any bar has held for three days, the scale follows the data rather than sitting
+  // at its floor, which would clip everything and label the ticks in units of 1e-10.
+  const first = draw(1, [1]);
+  assertTrue('not marked while the scale follows the data', !first.marked);
+  assertTrue(`no tick labels from an empty scale: ${fake.text.join(' | ')}`, !fake.text.some((t) => t.includes('e-')));
+  const full = first.height;
+  for (let d = 2; d <= 5; d++) draw(d, [1]);
+
+  const spike = draw(6, [10]);
+  assertTrue('the spike stops at the top of the scale', Math.abs(spike.height - full) < 1e-6);
+  assertTrue('and is marked as off it', spike.marked);
+  const after = draw(7, [1]);
+  assertTrue('the scale did not follow the spike', Math.abs(after.height - full) < 1e-6 && !after.marked);
+
+  for (let d = 8; d <= 10; d++) draw(d, [2]);
+  assertTrue('a height kept for three days does grow it', Math.abs(draw(11, [1]).height - full / 2) < 1e-6);
+});
+
+test('a paused page does not collapse the Firm spread', () => {
+  // The page redraws every frame, paused or not. The rolling mean +/- SD took a sample per
+  // frame, so half a minute paused filled its window with one position and the spread
+  // marker shrank to a sliver.
+  const fake = fakeCanvas();
+  const firm = { id: 0, position: { x: 0.2 } };
+  const view = lineView(fake.canvas, { above: () => barsOf([0]), below: () => barsOf([0]) });
+  [[1, 0.2], [2, 0.4], [3, 0.6]].forEach(([day, x]) => { firm.position.x = x; view.draw(lineWorld(day, [firm])); });
+  const spread = () => /** @type {any} */ (fake.calls.filter((c) => c.op === 'strokeRect').at(-1)).args[2];
+  const before = spread();
+  for (let frame = 0; frame < 2500; frame++) { fake.clear(); view.draw(lineWorld(3, [firm])); }
+  assertTrue(`spread unchanged: ${spread()} vs ${before}`, Math.abs(spread() - before) < 1e-9);
 });
 
 suite('Time-series view (§6.3.1)');
@@ -877,6 +956,49 @@ test('the spells the predicate marks are shaded behind every strip', () => {
   const [box] = frames(calls);
   const share = (bands[0].args[2]) / (box.right - box.left);
   assertTrue(`covering a third of the run: ${share.toFixed(3)}`, Math.abs(share - 20 / 59) < 0.02);
+});
+
+suite('Scales that only grow — F1, F2, G1');
+
+/** The y axis's tick values: the numeric labels in the leftmost column. @param {{text: string, x: number}[]} labels */
+function yTickValues(labels) {
+  const numeric = labels.filter((l) => /^-?[\d.]+(e[-+]?\d+)?$/.test(l.text));
+  const left = Math.min(...numeric.map((l) => l.x));
+  return numeric.filter((l) => l.x === left).map((l) => Number(l.text));
+}
+
+test('a distribution keeps its scale as the tallest bar falls, until reset', () => {
+  // F1: refitted every frame, the richest agent always reached the top, and a tail that grew
+  // from 105 units to 250 was drawn as a picture that hardly changed.
+  const fake = fakeCanvas();
+  let now = [10, 5];
+  const view = distributionView(fake.canvas, { mode: 'sorted', values: () => now, xLabel: 'agents' });
+  const draw = (/** @type {number[]} */ values) => { now = values; fake.clear(); view.draw(/** @type {any} */ ({})); return barHeights(fake.calls); };
+
+  const [, five] = draw([10, 5]);
+  const [fiveLater] = draw([5, 2]);
+  assertTrue(`the same value, the same height: ${fiveLater} vs ${five}`, Math.abs(fiveLater - five) < 1e-6);
+  view.reset();
+  const [fiveFresh] = draw([5, 2]);
+  assertTrue(`refitted after reset: ${fiveFresh} > ${five}`, fiveFresh > five * 1.5);
+});
+
+test('the Core Model keeps its scale through a drag and back, until reset', () => {
+  // G1: dragging T redrew every curve at about the same height, so the curve flattening or
+  // bowing, the thing a drag is for, was taken out by the axis.
+  const fake = fakeCanvas();
+  const p = { ...DEFAULTS };
+  const view = coreModelView(fake.canvas, { params: () => p });
+  const top = () => { fake.clear(); view.draw(); return Math.max(...yTickValues(fake.labels)); };
+
+  const first = top();
+  Object.assign(p, { t: 3.5, e: 2, d: 0.9 });
+  const wide = top();
+  assertTrue(`the extreme curve grows the scale: ${wide} vs ${first}`, wide > first * 2);
+  Object.assign(p, DEFAULTS);
+  assertEqual('and back at the defaults it stays grown', wide, top());
+  view.reset();
+  assertEqual('until reset', first, top());
 });
 
 suite('Plane view — edge cases');

@@ -37,7 +37,7 @@ Good places to start:
 
 **2. A Java reference implementation** ([`spatialecon-java/`](spatialecon-java/)). This is a clean rebuild of 28 models as self-describing scenarios, with 55 tests that pin a dozen thesis claims to numbers. It turned the thesis from prose plus an unreliable source tree into a verified specification, so the port that followed was a translation of something known. It is not published.
 
-**3. The JavaScript site** ([`spatialecon-js/`](spatialecon-js/)). It covers all 42 models and the curiosity, has no dependencies and no build step, and is plain ES modules drawing to Canvas 2D in the original's monochrome visual style. It has 169 tests, seven precomputed parameter sweeps, step-through walkthroughs and the methodology page. It is published to GitHub Pages directly from that folder.
+**3. The JavaScript site** ([`spatialecon-js/`](spatialecon-js/)). It covers all 42 models and the curiosity, has no dependencies and no build step, and is plain ES modules drawing to Canvas 2D in the original's monochrome visual style. It has 174 tests, seven precomputed parameter sweeps, step-through walkthroughs and the methodology page. It is published to GitHub Pages directly from that folder.
 
 **Verification** works in two tiers. The deterministic economics agrees with the Java reference to six significant figures. The two implementations deliberately use different random generators, so everything stochastic is checked against the published claim within a window rather than against a trace. For example, symmetry between two Firms breaks at ρ = 0.766 here and at 0.764 in the Java, and transmission-belt clearing prices match values worked out by hand to five decimal places.
 
@@ -50,6 +50,15 @@ Good places to start:
 - **A 2011 video, reconstructed as H1.** In "Green blob red blob", one settlement chases another, smothers it and is shaken off, over and over. Its red and green turn out to be utility rank, not two cities. The setup that reproduces it is two Firms that crawl for revenue, each with a workforce tied to it for work only, and one paying double. It is scored against statistics measured on the video's own frames. Charting what each side acts on showed the chase is the Firms' doing. Both workforces are better off together, but the better-paid Firm earns more apart, and its crawl cannot tell its rival's moves from its own: the thesis' own argument about groping Firms.
 
 The full list is the "Corrections to the record" table in [BUILD_LOG.md](BUILD_LOG.md).
+
+## How it was built
+
+The rebuild was done with Claude Code, Anthropic's AI coding agent, working from the thesis, its LaTeX sources and the 2013 Java. Claude Code read all three and wrote the reference documents at the root. It rebuilt the models first in Java, to check them against the published figures, and then in JavaScript for the site. It also wrote the code, the tests and the notes on each model page. Dan directed the work, made the design decisions and checked the results.
+
+Two of the conversations are published in [`llm_convos/`](llm_convos/):
+
+- **[The main build](llm_convos/2026-07-30_1549_In_this_project_folder_well_go.md)**, July to October 2026. It runs from a first reading of the thesis and the code, through the Java reference implementation and each stage of the JavaScript port, to publishing the site on GitHub Pages.
+- **[Green blob, red blob](llm_convos/2026-10-13_1409_Are_you_able_to_analyse_see.md)**, October 2026. It decodes a 2011 video from the years of building the framework and rebuilds it as H1.
 
 ## Documents
 
@@ -75,6 +84,7 @@ The two implementations have their own READMEs too:
 | [`spatialecon-java/`](spatialecon-java/) | The Java reference implementation that verified the models. Not published. |
 | [`Thesis_on_github/`](Thesis_on_github/) | The [thesis PDF](Thesis_on_github/DanOlnerThesisPrintDraft23_6_13.pdf), the original framework source and the seven runnable jars, all untouched. |
 | [`ThesisCorrectionsLatex/`](ThesisCorrectionsLatex/) | The thesis' LaTeX sources. |
+| [`llm_convos/`](llm_convos/) | Exported Claude Code conversations. Only those its `.gitignore` lists are published. |
 | [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) | Publishes `spatialecon-js/` to GitHub Pages on every push that changes it. |
 
 ## Running it locally

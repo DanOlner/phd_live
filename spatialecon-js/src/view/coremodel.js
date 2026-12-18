@@ -15,6 +15,10 @@
  *
  * Recomputed whenever a parameter changes rather than accumulated over days — this is a
  * *solved* curve, not a trajectory, and there is nothing for the model's clock to do.
+ *
+ * The vertical scale only grows; `reset` starts it again. Refitted to each new curve, dragging
+ * T redrew every curve at about the same height, so the one thing a drag should show, the
+ * curve flattening towards parity or bowing away from it, was taken out by the axis.
  */
 
 import { DEFAULTS, equilibria, shortRun } from '../coremodel.js';
@@ -31,11 +35,16 @@ export function coreModelView(canvas, { params, steps = 400 }) {
   let curve = [];
   /** @type {string} */
   let computedFor = '';
+  /** The vertical scale's extent so far. Starts at parity, which is always drawn. */
+  let lo = 1;
+  let hi = 1;
 
   return {
     reset() {
       curve = [];
       computedFor = '';
+      lo = 1;
+      hi = 1;
     },
 
     draw() {
@@ -53,9 +62,13 @@ export function coreModelView(canvas, { params, steps = 400 }) {
       const fontSize = Math.max(Math.round(h * 0.036), 9 * dpr);
       const box = { left: w * 0.13, right: w * 0.97, top: h * 0.12, bottom: h - fontSize * 3.4, dpr };
 
-      const ratios = curve.map((c) => c.ratio);
+      for (const c of curve) {
+        if (!Number.isFinite(c.ratio)) continue;
+        lo = Math.min(lo, c.ratio);
+        hi = Math.max(hi, c.ratio);
+      }
       const xRange = /** @type {[number, number]} */ ([0, 1]);
-      const yRange = padded(Math.min(...ratios, 1), Math.max(...ratios, 1), 0.12);
+      const yRange = padded(lo, hi, 0.12);
 
       /** @param {number} v */
       const sx = (v) => box.left + ((v - xRange[0]) / (xRange[1] - xRange[0])) * (box.right - box.left);

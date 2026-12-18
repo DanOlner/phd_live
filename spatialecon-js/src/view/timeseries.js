@@ -9,7 +9,8 @@
  *
  * Two behaviours carried over deliberately:
  *
- * **Auto-scale that only grows.** Bounds expand to fit and shrink only when asked (`m`).
+ * **Auto-scale that only grows.** Bounds expand to fit and shrink only on reset. The original
+ * also refit on demand (its `m` key); `rescale()` keeps that, but the page binds no key to it.
  * Right for a live model — an axis that rescales continuously makes a settling series look
  * like it never settles, which in E1 is precisely the thing being distinguished.
  *
@@ -40,7 +41,7 @@ export function timeSeriesView(canvas, { tracks, window: windowDays = 0, referen
   let lastDay = -1;
 
   return {
-    /** Forget the accumulated bounds, so the axis refits what is on screen. The `m` key. */
+    /** Forget the accumulated bounds, so the axis refits what is on screen. The original's `m` key; unbound here. */
     rescale() {
       lo = Infinity;
       hi = -Infinity;

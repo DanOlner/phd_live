@@ -42,7 +42,7 @@ export function correlateView(canvas, { x, y, arrowEvery = 8, sampleEvery = 20 }
   let lastDay = -1;
 
   return {
-    /** Refit the axes to what is on screen. The time series' `m` key, same reasoning. */
+    /** Refit the axes to what is on screen. The original's `m` key; unbound here, as in the time series. */
     rescale() {
       lo = { x: Infinity, y: Infinity };
       hi = { x: -Infinity, y: -Infinity };

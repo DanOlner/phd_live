@@ -373,8 +373,15 @@ export function chooseView(scenario, world) {
   }
 
   if (kind === LINE) {
+    // E7 alone needs a bar to hold its height before it can grow the scale. Its belt starts
+    // from randomised prices, and while they settle, a day or a few at a time put one to three
+    // People's utility at up to 1,000 times its settled level or more, as late as day 759
+    // across 80 seeds. A plain grow-only scale ended 5 to 1,160 times too tall. Holding for five days
+    // screens out most of the spikes. On ten of twelve seeds the scale ended 6–27% above the
+    // settled peak, and on the other two at 1.9 and 3 times it. `line.js` has the rest.
+    const hold = scenario.id === 'e7' ? 5 : 1;
     return {
-      make: (/** @type {HTMLCanvasElement} */ c) => lineView(c, profilesFor(world)),
+      make: (/** @type {HTMLCanvasElement} */ c) => lineView(c, { ...profilesFor(world), hold }),
       aspect: 1.45,
       shadeOptions: /** @type {string[]} */ ([]),
     };

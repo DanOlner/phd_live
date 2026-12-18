@@ -23,6 +23,11 @@
  * Greyscale and double-encoded as everything else here (CODE_ANATOMY §5.9): in `sorted` mode
  * a bar's height and its ink both carry the value, so the distribution survives being printed
  * small or read at a glance.
+ *
+ * The vertical scale only grows; `reset` starts it again. Refitted every frame, F1's richest
+ * agent always reached the top, so the tail growing from 105 units to 250 was drawn as a
+ * picture that hardly changed. The ink follows the scale, not the tallest bar on screen, so
+ * height and shade still carry the same number.
  */
 
 import { drawAxes, fitCanvas, format, padded } from './axis.js';
@@ -39,7 +44,14 @@ import { drawAxes, fitCanvas, format, padded } from './axis.js';
  * @param {{at: number, label: string}} [spec.mark] a vertical rule on the x axis
  */
 export function distributionView(canvas, { values, mode, xLabel, yLabel, bins = 40, readout, mark, xRange: givenRange }) {
+  /** The top of the vertical scale. Only ever raised; `reset` lowers it. */
+  let top = 0;
+
   return {
+    reset() {
+      top = 0;
+    },
+
     /** @param {import('../world.js').World} world */
     draw(world) {
       const raw = values(world).filter(Number.isFinite);
@@ -73,7 +85,8 @@ export function distributionView(canvas, { values, mode, xLabel, yLabel, bins = 
         xRange = [lo, hi];
       }
 
-      const yRange = padded(0, Math.max(...heights), 0.08);
+      top = heights.reduce((m, v) => Math.max(m, v), top);
+      const yRange = padded(0, top, 0.08);
       /** @param {number} v */
       const sx = (v) => box.left + ((v - xRange[0]) / (xRange[1] - xRange[0])) * (box.right - box.left);
       /** @param {number} v */
@@ -83,7 +96,7 @@ export function distributionView(canvas, { values, mode, xLabel, yLabel, bins = 
 
       const slot = (box.right - box.left) / heights.length;
       const barWidth = Math.max(slot * 0.86, 1);
-      const peak = Math.max(...heights, 1e-9);
+      const peak = Math.max(top, 1e-9);
 
       for (let i = 0; i < heights.length; i++) {
         const value = heights[i];

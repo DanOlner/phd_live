@@ -16,7 +16,7 @@ No install, no build step, no dependencies.
 
 ```sh
 python3 -m http.server 8000           # then open localhost:8000 — the models, live
-npm test                              # 169 assertions, ~5min
+npm test                              # 174 assertions, ~5min
 node tools/run.mjs --list             # what models exist
 node tools/run.mjs --info c1          # one model's setup
 node tools/run.mjs c1 --out data      # run headless, write CSV
@@ -132,7 +132,7 @@ the evidence this split is the right one — none of those claims depended on th
 ## Status
 
 **All eight stages done.** Forty-two models — the whole catalogue, all seven groups — plus
-one curiosity, and 169 tests pass. Every model has a view, pop-outs in three kinds, and a
+one curiosity, and 174 tests pass. Every model has a view, pop-outs in three kinds, and a
 place in the index.
 
 Seven precomputed sweeps, rendered through the same chart code as the live models; two of

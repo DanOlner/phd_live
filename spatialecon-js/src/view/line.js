@@ -17,6 +17,19 @@
  * giving ground. The mean says "central"; the spread says "and wandering the entire line".
  * Showing only the instantaneous position, or only the mean, tells you the opposite of what
  * the model found.
+ *
+ * **A scale that only grows.** The bars' scale expands when the data reaches past it and never
+ * contracts; `reset` starts it again. It used to refit to the tallest bar every frame, so a
+ * profile that shrank was redrawn at full height, and the one change worth seeing (D2's demand
+ * climbing sixfold, E7's centre taking off) was hidden by the axis moving under it.
+ *
+ * `hold` is for E7 alone. Its run opens with the belt's prices finding their level, and for a
+ * day or a few at a time in that phase, one to three People's utility spikes to between 5 and
+ * over 1,000 times what it settles at.
+ * A plain grow-only scale would lock to the first spike and flatten the remaining 6,000 days
+ * into the bottom few pixels. With `hold` set, a bar must keep its height for that many days
+ * in a row before it can move the scale. Anything taller is drawn clipped, with a mark, so
+ * the spike is seen as off the scale rather than hidden.
  */
 
 /**
@@ -33,11 +46,38 @@ const FOLLOW_WINDOW = 2000;
  * @param {ProfileFn} spec.above
  * @param {ProfileFn} spec.below
  * @param {boolean} [spec.showFirmSpread] the rolling mean ± SD marker
+ * @param {number} [spec.hold] days a bar must keep its height before it can grow the scale;
+ *   1, the default, lets any bar grow it at once. Counted in days drawn: sped up, the page
+ *   draws every few days, and the hold lengthens with it
  */
-export function lineView(canvas, { above, below, showFirmSpread = true }) {
+export function lineView(canvas, { above, below, showFirmSpread = true, hold = 1 }) {
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
   /** @type {Map<number, number[]>} */
   const history = new Map();
+  /** The top of the bars' scale. Only ever raised; `reset` lowers it. */
+  let peak = 1e-9;
+  /** Each bar's last `hold` heights, above then below, when `hold` > 1. @type {number[][][]} */
+  let recent = [[], []];
+  let lastDay = -1;
+
+  /**
+   * Raise the scale to what this day's bars demand. Once per day, not per frame: the page
+   * redraws while paused, and a held bar is one that kept its height for `hold` *days*.
+   * @param {Profile[]} profiles
+   */
+  function grow(profiles) {
+    profiles.forEach((profile, side) => {
+      profile.values.forEach((value, i) => {
+        const v = Math.abs(value);
+        if (!Number.isFinite(v)) return;
+        if (hold <= 1) { peak = Math.max(peak, v); return; }
+        const past = (recent[side][i] ??= []);
+        past.push(v);
+        if (past.length > hold) past.shift();
+        if (past.length === hold) peak = Math.max(peak, Math.min(...past));
+      });
+    });
+  }
 
   return {
     /** @param {import('../world.js').World} world */
@@ -69,13 +109,21 @@ export function lineView(canvas, { above, below, showFirmSpread = true }) {
       const down = below(world);
       // A shared scale, so the two halves are comparable — which is the point of mirroring
       // them rather than drawing two charts.
-      const peak = Math.max(1e-9, ...up.values.map(Math.abs), ...down.values.map(Math.abs));
+      const newDay = world.day !== lastDay;
+      if (newDay) {
+        lastDay = world.day;
+        grow([up, down]);
+      }
 
-      drawGrid(ctx, pad, w, topRule, bottomRule, maxBar, peak, up.label, down.label);
+      // Until some bar has held its height long enough to set the scale, follow the data:
+      // E7's first days would otherwise be drawn against a scale of nothing.
+      const scale = peak > 1e-9 ? peak : tallest([up, down]);
+
+      drawGrid(ctx, pad, w, topRule, bottomRule, maxBar, scale, up.label, down.label);
 
       const barWidth = Math.max(plotW / Math.max(up.positions.length, down.positions.length) * 0.55, 1);
-      drawBars(ctx, up, sx, topRule, -1, maxBar, peak, barWidth);
-      drawBars(ctx, down, sx, bottomRule, 1, maxBar, peak, barWidth);
+      drawBars(ctx, up, sx, topRule, -1, maxBar, scale, barWidth);
+      drawBars(ctx, down, sx, bottomRule, 1, maxBar, scale, barWidth);
 
       // The rules themselves, drawn over the bars so the baseline stays crisp.
       ctx.strokeStyle = '#000';
@@ -92,8 +140,12 @@ export function lineView(canvas, { above, below, showFirmSpread = true }) {
         if (showFirmSpread) {
           let past = history.get(f.id);
           if (!past) { past = []; history.set(f.id, past); }
-          past.push(f.position.x);
-          if (past.length > FOLLOW_WINDOW) past.shift();
+          // Once per day, as the scale. Pushed every frame, a paused page filled the window
+          // with copies of one position and the spread shrank to nothing in half a minute.
+          if (newDay) {
+            past.push(f.position.x);
+            if (past.length > FOLLOW_WINDOW) past.shift();
+          }
           drawSpread(ctx, past, sx, rule, dir, midGap, dpr);
         }
         pennant(ctx, x, rule, dir, midGap * 0.9, dpr);
@@ -102,8 +154,18 @@ export function lineView(canvas, { above, below, showFirmSpread = true }) {
 
     reset() {
       history.clear();
+      peak = 1e-9;
+      recent = [[], []];
+      lastDay = -1;
     },
   };
+}
+
+/** The tallest bar in any of the profiles, never less than a hair above zero. @param {Profile[]} profiles */
+function tallest(profiles) {
+  let top = 1e-9;
+  for (const p of profiles) for (const v of p.values) if (Number.isFinite(v)) top = Math.max(top, Math.abs(v));
+  return top;
 }
 
 /**
@@ -119,7 +181,10 @@ function drawBars(ctx, profile, sx, baseline, sign, maxBar, peak, barWidth) {
   ctx.lineWidth = 1;
   for (let i = 0; i < profile.positions.length; i++) {
     const v = Math.abs(profile.values[i]);
-    const t = v / peak;
+    // Only a held scale (`hold` > 1) lets a bar outrun it. Such a bar stops at the top of
+    // the scale, and a black triangle beyond its end points the way it went.
+    const over = v > peak;
+    const t = Math.min(v / peak, 1);
     const height = t * maxBar;
     if (height < 0.5) continue;
     const grey = Math.round(t * 235);
@@ -128,6 +193,17 @@ function drawBars(ctx, profile, sx, baseline, sign, maxBar, peak, barWidth) {
     ctx.strokeStyle = '#000';
     ctx.fillRect(x, baseline + (sign < 0 ? -height : 0), barWidth, height);
     ctx.strokeRect(x, baseline + (sign < 0 ? -height : 0), barWidth, height);
+    if (over) {
+      const end = baseline + sign * maxBar;
+      const size = Math.min(barWidth, maxBar * 0.12);
+      ctx.fillStyle = '#000';
+      ctx.beginPath();
+      ctx.moveTo(x + barWidth / 2 - size / 2, end + sign * size * 0.2);
+      ctx.lineTo(x + barWidth / 2 + size / 2, end + sign * size * 0.2);
+      ctx.lineTo(x + barWidth / 2, end + sign * size * 0.9);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
 }
 

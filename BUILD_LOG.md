@@ -262,6 +262,24 @@ Tests: 154 → 169. There are five new model claims, and ten view tests, two of 
 
 ---
 
+## Stage 11 — axes that only grow *(18 December 2026)*
+
+Dan, on D1c: the vertical axis refits to the data, which makes change hard to follow. The rule he set is that an axis grows when the data pushes it and shrinks only on reset.
+
+BUILD_PLANNER §4 already said this ("Graphs grow their bounds to fit and only shrink when asked"), but only the time series, the strips and the E8 scatter followed it. The curve view never drops a point, so it complied without trying. Three views refitted every frame:
+
+- **The line view** (D1, D2, E7) scaled its bars to the tallest one on screen. A profile that shrank was redrawn at full height. D2's demand climbs about sixfold over a run, and that was invisible.
+- **The distribution view** (F1, F2). F1's richest agent always reached the top, so the tail growing from 105 units to 254 hardly changed the picture. Its ink now follows the scale rather than the tallest bar, so height and shade still carry the same number.
+- **The Core Model** (G1) refitted to each new curve. A drag on T was meant to show the curve flattening towards parity, and the axis took that out.
+
+**E7 needs more than the plain rule.** Its belt starts from randomised prices. While they settle, a day or a few at a time put one to three People's utility at up to 1,000 times its settled level or more, and across 80 seeds this happened as late as day 759. A plain grow-only scale locks to the first spike: on twelve seeds it ended between 5 and 1,160 times taller than the settled peak, with the rest of the 6,000-day run in the bottom few pixels. The line view now takes a `hold`, which E7 alone sets to 5: a bar must keep its height for five days in a row before it can grow the scale. A taller bar stops at the top of the scale with a black triangle beyond its end. On ten of the twelve seeds the scale ended 6–27% above the settled peak, and on the other two at 1.9 and 3 times it. The same rule would be wrong for D1 and D2. Their peaks wobble day to day, and in simulation a held scale clipped the tallest bar on 35–90% of days (D1a aside), by up to three times under D2's demand noise. They get the plain rule, which suits them because they have no opening spike.
+
+**A paused page collapsed the Firm spread.** The line view's rolling mean ± SD sampled each Firm's position every frame, not every day, and the page redraws while paused. Half a minute paused filled the 2,000-sample window with copies of one position, and D1's spread marker shrank to a sliver. It now samples once a day, as the scale does.
+
+Tests: 169 → 174, one for each of the five behaviours above. All five fail on the previous code. Nine stills changed: D1a–d, D2, D2n, D2nn, E7 and F1.
+
+---
+
 ## Corrections to the record
 
 Places where building something changed a claim in an existing document. Listed together because each is the kind of thing that gets silently re-derived otherwise.
@@ -300,7 +318,7 @@ Two content errors on the live site, found on 13 October 2026 while writing up s
 
 ## Where it stands
 
-**All eight stages of BUILD_PLANNER §8 are done, and the site is live.** There are forty-two models covering the whole catalogue and all seven groups, plus one curiosity in group H, and every one has a view and a page. 169 tests pass, and tier 1 is exact on six deterministic models. The site has:
+**All eight stages of BUILD_PLANNER §8 are done, and the site is live.** There are forty-two models covering the whole catalogue and all seven groups, plus one curiosity in group H, and every one has a view and a page. 174 tests pass, and tier 1 is exact on six deterministic models. The site has:
 
 - a catalogue with a still per model;
 - per-model pop-outs in three kinds;

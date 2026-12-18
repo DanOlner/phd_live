@@ -8,10 +8,11 @@
  * variable*, so both axes are quantities a reader has to be able to read off. That is the
  * whole of what lives here: canvas sizing, tick choice, and number formatting.
  *
- * Not folded back into `timeseries.js`. Its axis behaviour is deliberately different — bounds
- * that grow and never shrink, so a settling series is not made to look restless by an axis
- * that keeps refitting — and merging the two would mean parameterising that difference for
- * no gain.
+ * Not folded back into `timeseries.js`, which needs none of the tick machinery. All of them
+ * share one rule about scale, though: an axis grows when the data reaches past it and shrinks
+ * only on reset, so a settling series is not made to look restless by an axis that keeps
+ * refitting. The time series and `correlate.js` hold their bounds; `curve.js` keeps every
+ * point it has plotted, which comes to the same thing.
  */
 
 /**
